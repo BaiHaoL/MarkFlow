@@ -44,7 +44,7 @@ A Markdown editor designed for Android. It supports browsing, editing, previewin
 - Syntax-highlighted code blocks (Prism4j, 30+ languages, incl. custom bash / dockerfile / diff / typescript / toml grammars)
 - Tables, task lists, strikethrough, superscript / subscript (`~sub~` `^sup^`)
 - LaTeX math: inline `$...$` and block `$$...$$`; inline formulas get vertical-alignment compensation to align with Chinese baseline
-- Image loading (Coil); relative-path images resolve against the `.md`'s physical directory; missing images fall back to a gray placeholder
+- Image loading (Coil): local relative-path images resolve against the `.md`'s physical directory; remote `http(s)://` images load over the network (the app declares the `INTERNET` permission, used only to fetch remote images referenced by documents); missing local images fall back to a gray placeholder
 - Unsafe image URLs auto-filtered (e.g. Mi Notes custom URIs)
 - Light / dark theme toggle (tap the title bar)
 
