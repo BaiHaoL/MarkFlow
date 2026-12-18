@@ -285,11 +285,14 @@ object MarkwonConfig {
         val sb = StringBuilder(markdown.length)
         var cursor = 0
         for (range in protectedRanges) {
-            if (range.first > cursor) {
-                sb.append(transform(markdown.substring(cursor, range.first)))
+            val start = maxOf(range.first, cursor).coerceAtMost(markdown.length)
+            val endExclusive = (range.last + 1).coerceAtMost(markdown.length)
+            if (start >= endExclusive) continue
+            if (start > cursor) {
+                sb.append(transform(markdown.substring(cursor, start)))
             }
-            sb.append(markdown.substring(range))
-            cursor = range.last + 1
+            sb.append(markdown.substring(start, endExclusive))
+            cursor = endExclusive
         }
         if (cursor < markdown.length) {
             sb.append(transform(markdown.substring(cursor)))

@@ -399,6 +399,16 @@ class FileListViewModel @Inject constructor(
                     )
                 }
                 return@launch
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        errorMessage = "删除失败: ${e.message ?: "未知错误"}",
+                        showDeleteConfirmDialog = false
+                    )
+                }
+                return@launch
             }
 
             // 删除/隐藏成功 → 同步移出「最近打开」队列，保证分区互斥

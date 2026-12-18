@@ -19,6 +19,13 @@ import com.markflow.editor.domain.model.ThemeMode
 import com.markflow.editor.ui.navigation.MarkFlowNavGraph
 import com.markflow.editor.ui.theme.MarkFlowTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -49,6 +56,9 @@ class MainActivity : ComponentActivity() {
      */
     private val pendingExternalUri = mutableStateOf<String?>(null)
 
+    private val incomingScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var incomingJob: Job? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 部分OEM ROM（小米/华为/OPPO等）的edge-to-edge实现可能抛异常，try-catch兜底
@@ -59,11 +69,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // 提取首次启动时的外部文件 URI
-        val initialUri = extractFileUriFromIntent(intent)?.also {
-            intent.data = null
-            intent.action = null
-        }
-        pendingExternalUri.value = initialUri
+        handleIncomingIntent(intent)
 
         setContent {
             // 主题模式状态：从持久化存储恢复，点击标题切换并保存
@@ -104,27 +110,31 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 从外部 Intent 中提取文件 URI
-     * 支持 ACTION_VIEW、ACTION_EDIT 和 ACTION_SEND
+     * 处理外部 Intent（ACTION_VIEW / ACTION_EDIT / ACTION_SEND）。
      *
      * 关键修复：微信等应用发送的 content:// URI 可能无法直接读取，
-     * 因此先将文件内容复制到应用内部存储，返回本地文件路径。
+     * 因此先将文件内容复制到应用内部存储，再返回本地文件路径。
+     * 文件拷贝与文本落盘可能涉及大文件，统一放到 IO 线程执行，
+     * 完成后回主线程更新 [pendingExternalUri] 触发导航，避免主线程阻塞导致 ANR。
      */
-    private fun extractFileUriFromIntent(intent: Intent?): String? {
-        if (intent == null) return null
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
 
-        return when (intent.action) {
+        when (intent.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> {
                 // 文件管理器打开文件：data 就是文件 URI
-                val uri = intent.data
+                val uri = intent.data ?: return
                 // 源头校验：未注册扩展名 / 无扩展名的文件禁止打开（从源头阻止）
-                if (uri != null && isUnsupportedFile(uri)) {
+                if (isUnsupportedFile(uri)) {
                     showUnsupportedFileToast(uri)
-                    return null
+                    return
                 }
-                uri?.let {
-                    // 如果是 content:// 协议，复制到应用内部存储
-                    if (it.scheme == "content") copyContentUriToLocal(it) else it.toString()
+                if (uri.scheme == "content") {
+                    copyContentUriToLocalAsync(uri, intent)
+                } else {
+                    pendingExternalUri.value = uri.toString()
+                    intent.data = null
+                    intent.action = null
                 }
             }
             Intent.ACTION_SEND -> {
@@ -134,15 +144,46 @@ class MainActivity : ComponentActivity() {
                 if (streamUri != null) {
                     if (isUnsupportedFile(streamUri)) {
                         showUnsupportedFileToast(streamUri)
-                        return null
+                        return
                     }
-                    copyContentUriToLocal(streamUri)
+                    copyContentUriToLocalAsync(streamUri, intent)
                 } else {
-                    handleSharedText(intent)
+                    handleSharedTextAsync(intent)
                 }
             }
-            else -> null
         }
+    }
+
+    private fun copyContentUriToLocalAsync(uri: android.net.Uri, intent: Intent) {
+        launchIncoming {
+            val path = withContext(Dispatchers.IO) { copyContentUriToLocal(uri) }
+            if (path != null) {
+                pendingExternalUri.value = path
+                intent.data = null
+                intent.action = null
+            }
+        }
+    }
+
+    private fun handleSharedTextAsync(intent: Intent) {
+        launchIncoming {
+            val path = withContext(Dispatchers.IO) { handleSharedText(intent) }
+            if (path != null) {
+                pendingExternalUri.value = path
+                intent.data = null
+                intent.action = null
+            }
+        }
+    }
+
+    private fun launchIncoming(block: suspend () -> Unit) {
+        incomingJob?.cancel()
+        incomingJob = incomingScope.launch { block() }
+    }
+
+    override fun onDestroy() {
+        incomingScope.cancel()
+        super.onDestroy()
     }
 
     /**
@@ -347,9 +388,6 @@ class MainActivity : ComponentActivity() {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val uri = extractFileUriFromIntent(intent)
-        if (uri != null) {
-            pendingExternalUri.value = uri
-        }
+        handleIncomingIntent(intent)
     }
 }

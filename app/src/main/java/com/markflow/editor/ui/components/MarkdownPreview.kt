@@ -202,43 +202,53 @@ private fun MarkdownTextSectionView(
         factory = { ctx ->
             object : TextView(ctx) {
                 override fun onTextContextMenuItem(id: Int): Boolean {
-                    if (id == android.R.id.copy) {
-                        val selStart = selectionStart
-                        val selEnd = selectionEnd
-                        if (selStart >= 0 && selEnd > selStart) {
-                            val min = selStart.coerceAtMost(selEnd)
-                            val max = selStart.coerceAtLeast(selEnd)
-                            val spanned = text as? Spanned
-                            if (spanned != null) {
-                                val tableSpans = spanned.getSpans(min, max, TableSpan::class.java)
-                                if (tableSpans.isNotEmpty()) {
-                                    val formatted = formatTableAsMarkdown(spanned, min, max)
-                                    if (formatted != null) {
-                                        val result = super.onTextContextMenuItem(id)
-                                        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Markdown Table", formatted))
-                                        return result
+                    try {
+                        if (id == android.R.id.copy) {
+                            val selStart = selectionStart
+                            val selEnd = selectionEnd
+                            if (selStart >= 0 && selEnd > selStart) {
+                                val min = selStart.coerceAtMost(selEnd)
+                                val max = selStart.coerceAtLeast(selEnd)
+                                val spanned = text as? Spanned
+                                if (spanned != null) {
+                                    val tableSpans = spanned.getSpans(min, max, TableSpan::class.java)
+                                    if (tableSpans.isNotEmpty()) {
+                                        val formatted = formatTableAsMarkdown(spanned, min, max)
+                                        if (formatted != null) {
+                                            val result = super.onTextContextMenuItem(id)
+                                            val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("Markdown Table", formatted))
+                                            return result
+                                        }
                                     }
-                                }
-                                // 处理 ReplacementSpan（公式 ImageSpan）：展开选区到 Span 边界后复制完整原文
-                                val replacementSpans = spanned.getSpans(
-                                    min, max, android.text.style.ReplacementSpan::class.java
-                                )
-                                if (replacementSpans.isNotEmpty()) {
-                                    val spanStart = replacementSpans.minOf { spanned.getSpanStart(it) }
-                                    val spanEnd = replacementSpans.maxOf { spanned.getSpanEnd(it) }
-                                    val expandedMin = minOf(min, spanStart)
-                                    val expandedMax = maxOf(max, spanEnd)
-                                    val textToCopy = spanned.subSequence(expandedMin, expandedMax).toString()
-                                    val result = super.onTextContextMenuItem(id)
-                                    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("text", textToCopy))
-                                    return result
+                                    // 处理 ReplacementSpan（公式 ImageSpan）：展开选区到 Span 边界后复制完整原文
+                                    val replacementSpans = spanned.getSpans(
+                                        min, max, android.text.style.ReplacementSpan::class.java
+                                    )
+                                    if (replacementSpans.isNotEmpty()) {
+                                        val spanStart = replacementSpans.minOf { spanned.getSpanStart(it) }
+                                        val spanEnd = replacementSpans.maxOf { spanned.getSpanEnd(it) }
+                                        if (spanStart in 0..spanEnd && spanEnd <= spanned.length) {
+                                            val expandedMin = minOf(min, spanStart)
+                                            val expandedMax = maxOf(max, spanEnd)
+                                            val textToCopy = spanned.subSequence(expandedMin, expandedMax).toString()
+                                            val result = super.onTextContextMenuItem(id)
+                                            val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("text", textToCopy))
+                                            return result
+                                        }
+                                    }
                                 }
                             }
                         }
+                        return super.onTextContextMenuItem(id)
+                    } catch (_: Throwable) {
+                        return try {
+                            super.onTextContextMenuItem(id)
+                        } catch (_: Throwable) {
+                            false
+                        }
                     }
-                    return super.onTextContextMenuItem(id)
                 }
 
                 override fun setText(text: CharSequence?, type: BufferType?) {

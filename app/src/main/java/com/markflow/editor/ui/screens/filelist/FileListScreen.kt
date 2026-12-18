@@ -203,16 +203,23 @@ fun FileListScreen(
                         val selected = uiState.selectedFiles
                         if (selected.isEmpty()) return@BottomActionBar
 
-                        val selectedFiles = uiState.files.filter { it.uri in selected }
+                        val resolvedFiles = uiState.files
+                            .filter { it.uri in selected }
+                            .mapNotNull { file ->
+                                resolveShareUri(context, file)?.let { uri -> file to uri }
+                            }
+                        if (resolvedFiles.isEmpty()) return@BottomActionBar
+
                         val shareUris = ArrayList<Uri>().apply {
-                            selectedFiles.forEach { add(resolveShareUri(context, it)) }
+                            resolvedFiles.forEach { (_, uri) -> add(uri) }
                         }
 
-                        val shareIntent = if (selectedFiles.size == 1) {
+                        val shareIntent = if (resolvedFiles.size == 1) {
+                            val (file, uri) = resolvedFiles.first()
                             Intent(Intent.ACTION_SEND).apply {
-                                type = resolveShareMimeType(selectedFiles.first().fileName)
-                                putExtra(Intent.EXTRA_SUBJECT, selectedFiles.first().fileName)
-                                putExtra(Intent.EXTRA_STREAM, shareUris.first())
+                                type = resolveShareMimeType(file.fileName)
+                                putExtra(Intent.EXTRA_SUBJECT, file.fileName)
+                                putExtra(Intent.EXTRA_STREAM, uri)
                             }
                         } else {
                             Intent(Intent.ACTION_SEND_MULTIPLE).apply {
@@ -221,7 +228,10 @@ fun FileListScreen(
                             }
                         }
                         shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        context.startActivity(Intent.createChooser(shareIntent, "分享文件"))
+                        try {
+                            context.startActivity(Intent.createChooser(shareIntent, "分享文件"))
+                        } catch (_: Exception) {
+                        }
                     },
                     onRename = {
                         // 仅单选时可重命名
@@ -1136,7 +1146,7 @@ private fun FileSearchBar(
  * - MediaStore 的 content:// URI → 直接使用
  * - file:// URI 或 filePath → 通过 FileProvider 转换为 content URI
  */
-private fun resolveShareUri(context: android.content.Context, file: MarkdownFile): Uri {
+private fun resolveShareUri(context: android.content.Context, file: MarkdownFile): Uri? {
     val uri = Uri.parse(file.uri)
     // 已经是 content URI（MediaStore / SAF），直接分享
     if (uri.scheme == "content") {
@@ -1146,11 +1156,15 @@ private fun resolveShareUri(context: android.content.Context, file: MarkdownFile
     val fileObj = if (file.filePath.isNotEmpty()) {
         File(file.filePath)
     } else {
-        File(uri.path ?: return uri)
+        File(uri.path ?: return null)
     }
-    return FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        fileObj
-    )
+    return try {
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            fileObj
+        )
+    } catch (_: Exception) {
+        null
+    }
 }

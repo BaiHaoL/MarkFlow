@@ -7,6 +7,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- ==================== 网络权限 ==================== -->
+    <!-- 预览 Markdown 外链图片（Coil/OkHttp）：缺失时 OkHttp 异步线程的
+         SecurityException 无法被回调捕获，会直接导致预览闪退 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- ==================== 存储权限 ==================== -->
     <!-- 读取外部存储：用于扫描和打开已有 .md 文件 -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"

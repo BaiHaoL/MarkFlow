@@ -48,6 +48,7 @@ object AutoTextFormatter {
         // 仅在插入换行符时触发
         if (newText.length <= oldText.length) return newValue
         if (newText.length - oldText.length != 1) return newValue
+        if (oldCursor !in newText.indices) return newValue
         if (newText[oldCursor] != '\n') return newValue
 
         // 获取插入位置之前的行

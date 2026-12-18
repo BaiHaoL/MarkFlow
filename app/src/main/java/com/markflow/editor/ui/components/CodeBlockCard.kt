@@ -89,7 +89,7 @@ fun CodeBlockCard(
     val codeMarkwon = remember(isDarkTheme) {
         try {
             MarkwonConfig.createForCodeBlock(context, isDarkTheme)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             io.noties.markwon.Markwon.builder(context).build()
         }
     }
@@ -103,7 +103,7 @@ fun CodeBlockCard(
                 val fenceLang = language.ifEmpty { "text" }
                 val codeMd = "```$fenceLang\n$rawCode\n```"
                 codeMarkwon.toMarkdown(codeMd)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 android.text.SpannedString(rawCode)
             }
         }
@@ -229,7 +229,11 @@ fun CodeBlockCard(
                                         android.graphics.Color.parseColor("#24292F")
                                     }
                                 )
-                                text = codeSpanned
+                                try {
+                                    text = codeSpanned
+                                } catch (_: Throwable) {
+                                    text = rawCode
+                                }
                                 // 标记已设置，避免 update 回调重复 setText 导致
                                 // TextView 同帧二次测量、触发 LazyColumn 滚动跳动
                                 lastCodeSpanned.value = codeSpanned
@@ -250,8 +254,10 @@ fun CodeBlockCard(
                                         }
                                     )
                                     textView.text = codeSpanned
-                                } catch (_: Exception) {
-                                    textView.text = rawCode
+                                } catch (_: Throwable) {
+                                    try {
+                                        textView.text = rawCode
+                                    } catch (_: Throwable) { }
                                 }
                             }
                         },

@@ -938,7 +938,9 @@ private suspend fun scrollToLineCenter(
     val viewport = scrollState.viewportSize
     if (viewport <= 0 || scrollState.maxValue <= 0) return -1
 
-    val line = layout.getLineForOffset(charOffset.coerceIn(0, layout.layoutInput.text.length - 1))
+    val maxOffset = layout.layoutInput.text.length - 1
+    if (maxOffset < 0) return -1
+    val line = layout.getLineForOffset(charOffset.coerceIn(0, maxOffset))
     val lineTop = layout.getLineTop(line)
     val lineBottom = layout.getLineBottom(line)
     val lineCenter = (lineTop + lineBottom) / 2f
@@ -1391,7 +1393,9 @@ private fun EditContentView(
             val viewport = scrollState.viewportSize
             val safeBottom = (viewport - keyboardOffsetPx).coerceAtLeast(0)
             if (selection.collapsed && viewport > 0) {
-                val cursorRect = layout.getCursorRect(selection.start)
+                val cursorRect = layout.getCursorRect(
+                    selection.start.coerceIn(0, layout.layoutInput.text.length)
+                )
                 val viewportTop = scrollState.value.toFloat()
                 if (cursorRect.top < viewportTop || cursorRect.bottom > viewportTop + safeBottom) {
                     // 光标在视口上方 → 滚动到光标行再留 1/3 视口；
